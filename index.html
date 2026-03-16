@@ -1,0 +1,2089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Markov Chain Visualiser</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+:root {
+  --bg: #0f0f13;
+  --surface: #1a1a24;
+  --border: #2a2a3a;
+  --text: #e0e0e8;
+  --muted: #8888a0;
+  --teal: #2dd4bf;
+  --amber: #fbbf24;
+  --rose: #fb7185;
+  --accent: #6c8cff;
+  --accent2: #ff6c8c;
+  --accent3: #6cffc8;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+header {
+  text-align: center;
+  padding: 22px 20px 14px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, #14141c 0%, var(--bg) 100%);
+}
+header h1 {
+  font-size: 2rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--teal), var(--amber), var(--rose));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  letter-spacing: -0.5px;
+}
+header p { color: var(--muted); margin-top: 4px; font-size: 0.92rem; }
+
+/* Tabs */
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 16px 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.tab-btn {
+  padding: 9px 20px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.2s;
+}
+.tab-btn:hover { color: var(--text); }
+.tab-btn.active { color: var(--teal); border-bottom-color: var(--teal); }
+.tab-content { display: none; }
+.tab-content.active { display: flex; }
+
+/* Layout */
+.app {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  max-width: 1600px;
+  margin: 0 auto;
+  min-height: calc(100vh - 130px);
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 10px;
+}
+.card h2 {
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--muted);
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+
+/* Diagram tab */
+#tab-diagram {
+  display: flex;
+  gap: 12px;
+}
+.diagram-left { width: 260px; flex-shrink: 0; overflow-y: auto; max-height: calc(100vh - 150px); }
+.diagram-center { flex: 1; display: flex; flex-direction: column; }
+.diagram-right { width: 280px; flex-shrink: 0; overflow-y: auto; max-height: calc(100vh - 150px); }
+
+/* Canvas */
+#graph-canvas {
+  width: 100%;
+  flex: 1;
+  border-radius: 10px;
+  background: #12121a;
+  cursor: crosshair;
+  min-height: 500px;
+}
+
+/* Buttons */
+.btn {
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.btn:hover { border-color: var(--teal); background: rgba(45,212,191,0.08); }
+.btn.active { background: var(--teal); color: #0f0f13; border-color: var(--teal); }
+.btn-rose:hover { border-color: var(--rose); background: rgba(251,113,133,0.08); }
+.btn-amber:hover { border-color: var(--amber); background: rgba(251,191,36,0.08); }
+.btn-group { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+
+/* Preset buttons */
+.preset-btn {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: 'DM Sans', sans-serif;
+  width: 100%;
+  text-align: left;
+}
+.preset-btn:hover { border-color: var(--teal); background: rgba(45,212,191,0.08); }
+
+/* Matrix grid */
+.matrix-grid {
+  display: inline-grid;
+  gap: 4px;
+}
+.matrix-grid input {
+  width: 58px;
+  padding: 5px 3px;
+  text-align: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-family: 'JetBrains Mono', monospace;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.matrix-grid input:focus { border-color: var(--teal); }
+.matrix-grid input.invalid { border-color: var(--rose); background: rgba(251,113,133,0.08); }
+.matrix-grid input.valid { border-color: var(--accent3); }
+
+/* Row sum indicators */
+.row-sum {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin: 2px 0;
+}
+.row-sum.ok { color: var(--accent3); }
+.row-sum.bad { color: var(--rose); }
+
+/* Simulation controls */
+.sim-controls { display: flex; flex-direction: column; gap: 8px; }
+.sim-row { display: flex; align-items: center; gap: 8px; }
+.sim-row label { font-size: 0.8rem; color: var(--muted); min-width: 70px; }
+.sim-row input[type=range] { flex: 1; accent-color: var(--teal); }
+.sim-row .val { font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; min-width: 40px; text-align: right; }
+
+/* Stats */
+.stat-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+.stat-item:last-child { border-bottom: none; }
+.stat-label { color: var(--muted); }
+.stat-value { font-family: 'JetBrains Mono', monospace; }
+
+/* Histogram */
+.histogram-container { margin-top: 8px; }
+.hist-bar-row { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+.hist-label { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; width: 28px; text-align: right; color: var(--muted); }
+.hist-bar-bg { flex: 1; height: 20px; background: var(--bg); border-radius: 4px; position: relative; overflow: hidden; }
+.hist-bar { height: 100%; border-radius: 4px; transition: width 0.3s; position: absolute; top: 0; left: 0; }
+.hist-bar.empirical { background: var(--teal); opacity: 0.7; }
+.hist-bar.theoretical { border: 1.5px dashed var(--amber); background: transparent; height: 100%; }
+.hist-value { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; width: 42px; }
+
+/* Badge */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  margin: 1px 2px;
+}
+.badge-teal { background: rgba(45,212,191,0.15); color: var(--teal); }
+.badge-amber { background: rgba(251,191,36,0.15); color: var(--amber); }
+.badge-rose { background: rgba(251,113,133,0.15); color: var(--rose); }
+.badge-muted { background: rgba(136,136,160,0.15); color: var(--muted); }
+
+/* Classification tab */
+.class-section { margin-bottom: 14px; }
+.class-section h3 { font-size: 0.82rem; color: var(--text); margin-bottom: 6px; font-weight: 600; }
+.class-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.class-card {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 0.82rem;
+}
+.class-card .label { color: var(--muted); font-size: 0.75rem; margin-bottom: 4px; }
+.class-card .value { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; }
+
+/* Matrix view tab */
+.matrix-display {
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.82rem;
+  overflow-x: auto;
+}
+.matrix-display table { border-collapse: collapse; }
+.matrix-display td {
+  padding: 4px 8px;
+  text-align: right;
+  min-width: 52px;
+}
+.eig-highlight { color: var(--teal); font-weight: 600; }
+.eig-second { color: var(--amber); }
+
+/* Slider for P^n */
+.pn-slider { margin: 10px 0; }
+
+/* Tooltip / modal */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background: rgba(0,0,0,0.6);
+  z-index: 1000;
+  justify-content: center;
+  align-items: center;
+}
+.modal-overlay.active { display: flex; }
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  min-width: 300px;
+  max-width: 400px;
+}
+.modal h3 { margin-bottom: 12px; font-size: 1rem; }
+.modal input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.95rem;
+  outline: none;
+  margin-bottom: 12px;
+}
+.modal input:focus { border-color: var(--teal); }
+.modal-btns { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* Canvas instruction overlay */
+.canvas-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(26,26,36,0.9);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.canvas-wrap { position: relative; flex: 1; display: flex; flex-direction: column; }
+
+/* Absorption probabilities table */
+.absorb-table { width: 100%; font-size: 0.82rem; border-collapse: collapse; }
+.absorb-table th, .absorb-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+  font-family: 'JetBrains Mono', monospace;
+}
+.absorb-table th { color: var(--muted); font-weight: 500; font-size: 0.75rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Markov Chain Visualiser</h1>
+  <p>Build, simulate, and analyse discrete-time Markov chains interactively</p>
+</header>
+<div class="tabs">
+  <button class="tab-btn active" onclick="switchTab('diagram')">Diagram</button>
+  <button class="tab-btn" onclick="switchTab('simulation')">Simulation</button>
+  <button class="tab-btn" onclick="switchTab('stationary')">Stationary Distribution</button>
+  <button class="tab-btn" onclick="switchTab('classification')">Classification</button>
+  <button class="tab-btn" onclick="switchTab('matrix')">Matrix View</button>
+</div>
+
+<!-- ============ DIAGRAM TAB ============ -->
+<div id="tab-diagram" class="tab-content active app">
+  <div class="diagram-left">
+    <div class="card">
+      <h2>Tools</h2>
+      <div class="btn-group">
+        <button class="btn active" id="tool-add" onclick="setTool('add')">+ Add State</button>
+        <button class="btn" id="tool-edge" onclick="setTool('edge')">&#8594; Add Edge</button>
+        <button class="btn btn-rose" id="tool-delete" onclick="setTool('delete')">&#10005; Delete</button>
+      </div>
+      <div class="btn-group">
+        <button class="btn" onclick="clearAll()">Clear All</button>
+        <button class="btn" onclick="autoLayout()">Auto Layout</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Presets</h2>
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <button class="preset-btn" onclick="loadPreset('weather')">Weather Model (3 states)</button>
+        <button class="preset-btn" onclick="loadPreset('gambler')">Gambler's Ruin (5 states)</button>
+        <button class="preset-btn" onclick="loadPreset('pagerank')">PageRank Mini-Web (4 pages)</button>
+        <button class="preset-btn" onclick="loadPreset('randomwalk')">Random Walk on Graph</button>
+        <button class="preset-btn" onclick="loadPreset('ehrenfest')">Ehrenfest Model (5 states)</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Transition Matrix</h2>
+      <div id="matrix-edit-container"></div>
+      <div id="row-sums"></div>
+    </div>
+  </div>
+  <div class="diagram-center">
+    <div class="card canvas-wrap" style="flex:1; display:flex; flex-direction:column;">
+      <h2>State Diagram</h2>
+      <canvas id="graph-canvas"></canvas>
+      <div class="canvas-hint" id="canvas-hint">Click to add states. Switch to edge mode to connect them.</div>
+    </div>
+  </div>
+  <div class="diagram-right">
+    <div class="card">
+      <h2>State Info</h2>
+      <div id="state-info"><span style="color:var(--muted);font-size:0.85rem;">Click a state to see details</span></div>
+    </div>
+    <div class="card">
+      <h2>Edge Info</h2>
+      <div id="edge-info"><span style="color:var(--muted);font-size:0.85rem;">Click an edge to edit probability</span></div>
+    </div>
+    <div class="card">
+      <h2>Validation</h2>
+      <div id="validation-info"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SIMULATION TAB ============ -->
+<div id="tab-simulation" class="tab-content app">
+  <div style="width:280px;flex-shrink:0;">
+    <div class="card">
+      <h2>Controls</h2>
+      <div class="sim-controls">
+        <div class="btn-group">
+          <button class="btn" id="sim-start" onclick="simStart()">&#9654; Start</button>
+          <button class="btn" id="sim-pause" onclick="simPause()">&#10074;&#10074; Pause</button>
+          <button class="btn" id="sim-step" onclick="simStep()">&#9654;| Step</button>
+          <button class="btn btn-rose" id="sim-reset" onclick="simReset()">&#8635; Reset</button>
+        </div>
+        <div class="sim-row">
+          <label>Speed</label>
+          <input type="range" id="sim-speed" min="1" max="50" value="10">
+          <span class="val" id="sim-speed-val">10</span>
+        </div>
+        <div class="sim-row">
+          <label>Walkers</label>
+          <input type="range" id="sim-walkers" min="1" max="20" value="1">
+          <span class="val" id="sim-walkers-val">1</span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Statistics</h2>
+      <div id="sim-stats">
+        <div class="stat-item"><span class="stat-label">Steps</span><span class="stat-value" id="stat-steps">0</span></div>
+        <div class="stat-item"><span class="stat-label">Current State</span><span class="stat-value" id="stat-current">-</span></div>
+      </div>
+    </div>
+  </div>
+  <div style="flex:1;display:flex;flex-direction:column;">
+    <div class="card canvas-wrap" style="flex:1;display:flex;flex-direction:column;">
+      <h2>Simulation View</h2>
+      <canvas id="sim-canvas"></canvas>
+    </div>
+  </div>
+  <div style="width:300px;flex-shrink:0;">
+    <div class="card">
+      <h2>Visit Frequency</h2>
+      <div id="visit-histogram" class="histogram-container"></div>
+    </div>
+    <div class="card">
+      <h2>Legend</h2>
+      <div style="font-size:0.82rem;">
+        <div style="display:flex;align-items:center;gap:6px;margin:4px 0;"><span style="display:inline-block;width:14px;height:14px;background:var(--teal);border-radius:50%;"></span> Empirical frequency</div>
+        <div style="display:flex;align-items:center;gap:6px;margin:4px 0;"><span style="display:inline-block;width:14px;height:3px;border:1.5px dashed var(--amber);"></span> Theoretical stationary dist.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ STATIONARY DISTRIBUTION TAB ============ -->
+<div id="tab-stationary" class="tab-content app">
+  <div style="width:320px;flex-shrink:0;">
+    <div class="card">
+      <h2>Stationary Distribution &pi;</h2>
+      <div id="pi-display"></div>
+    </div>
+    <div class="card">
+      <h2>Empirical vs Theoretical</h2>
+      <div id="compare-histogram" class="histogram-container"></div>
+    </div>
+  </div>
+  <div style="flex:1;">
+    <div class="card">
+      <h2>Convergence: P<sup>n</sup> as n increases</h2>
+      <div class="sim-row" style="margin-bottom:12px;">
+        <label>n =</label>
+        <input type="range" id="pn-slider" min="1" max="100" value="1">
+        <span class="val" id="pn-val">1</span>
+      </div>
+      <div id="pn-display" class="matrix-display"></div>
+    </div>
+    <div class="card">
+      <h2>Row Convergence</h2>
+      <p style="font-size:0.82rem;color:var(--muted);margin-bottom:8px;">Each row of P<sup>n</sup> converges to &pi; for ergodic chains</p>
+      <div id="convergence-info"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ CLASSIFICATION TAB ============ -->
+<div id="tab-classification" class="tab-content app">
+  <div style="flex:1;">
+    <div class="card">
+      <h2>State Classification</h2>
+      <div id="state-class-display"></div>
+    </div>
+    <div class="card">
+      <h2>Chain Properties</h2>
+      <div class="class-grid" id="chain-props"></div>
+    </div>
+    <div class="card">
+      <h2>Communicating Classes</h2>
+      <div id="comm-classes"></div>
+    </div>
+    <div class="card">
+      <h2>Absorption Probabilities</h2>
+      <div id="absorb-display"></div>
+    </div>
+    <div class="card">
+      <h2>Expected Hitting Times</h2>
+      <div id="hitting-times"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MATRIX VIEW TAB ============ -->
+<div id="tab-matrix" class="tab-content app">
+  <div style="width:320px;flex-shrink:0;">
+    <div class="card">
+      <h2>Transition Matrix P</h2>
+      <div id="matrix-view-grid"></div>
+    </div>
+    <div class="card">
+      <h2>P<sup>n</sup> Power</h2>
+      <div class="sim-row">
+        <label>n =</label>
+        <input type="range" id="mat-pn-slider" min="1" max="100" value="1">
+        <span class="val" id="mat-pn-val">1</span>
+      </div>
+      <div id="mat-pn-display" class="matrix-display" style="margin-top:8px;"></div>
+    </div>
+  </div>
+  <div style="flex:1;">
+    <div class="card">
+      <h2>Eigenvalues of P</h2>
+      <div id="eigenvalue-display"></div>
+    </div>
+    <div class="card">
+      <h2>Eigenvalue Analysis</h2>
+      <div id="eigen-analysis"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Edge probability modal -->
+<div class="modal-overlay" id="prob-modal">
+  <div class="modal">
+    <h3>Set Transition Probability</h3>
+    <p style="font-size:0.85rem;color:var(--muted);margin-bottom:10px;" id="modal-edge-label"></p>
+    <input type="number" id="prob-input" min="0" max="1" step="0.01" placeholder="0.0 - 1.0">
+    <div class="modal-btns">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn active" onclick="confirmProb()">Set</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// =====================================================================
+// STATE
+// =====================================================================
+const STATE_RADIUS = 28;
+const COLORS = ['#2dd4bf','#fbbf24','#fb7185','#6c8cff','#a78bfa','#f472b6','#34d399','#f59e0b','#ef4444','#8b5cf6'];
+
+let states = []; // {id, x, y, label}
+let edges = [];  // {from, to, prob}
+let nextId = 0;
+let tool = 'add';
+let selectedState = null;
+let edgeStartState = null;
+let dragState = null;
+let dragOffX = 0, dragOffY = 0;
+let hoveredState = null;
+let hoveredEdge = null;
+let modalEdge = null;
+
+// Simulation state
+let simRunning = false;
+let simInterval = null;
+let simWalkers = []; // [{stateId, trail:[]}]
+let simStepCount = 0;
+let visitCounts = {};
+let totalVisits = 0;
+
+// =====================================================================
+// CANVAS SETUP
+// =====================================================================
+const canvas = document.getElementById('graph-canvas');
+const ctx = canvas.getContext('2d');
+const simCanvas = document.getElementById('sim-canvas');
+const simCtx = simCanvas.getContext('2d');
+
+function resizeCanvas(c) {
+  const rect = c.parentElement.getBoundingClientRect();
+  c.width = rect.width;
+  c.height = Math.max(rect.height - 40, 400);
+}
+
+function resizeAll() {
+  resizeCanvas(canvas);
+  resizeCanvas(simCanvas);
+  drawGraph();
+  drawSimGraph();
+}
+window.addEventListener('resize', resizeAll);
+
+// =====================================================================
+// TABS
+// =====================================================================
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    if (b.textContent.toLowerCase().includes(name.substring(0,4))) b.classList.add('active');
+  });
+  // Fix: more precise tab matching
+  const tabMap = {'diagram':'Diagram','simulation':'Simulation','stationary':'Stationary Distribution','classification':'Classification','matrix':'Matrix View'};
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.classList.toggle('active', b.textContent === tabMap[name]);
+  });
+  setTimeout(() => {
+    resizeAll();
+    if (name === 'stationary') updateStationaryTab();
+    if (name === 'classification') updateClassificationTab();
+    if (name === 'matrix') updateMatrixTab();
+    if (name === 'simulation') drawSimGraph();
+  }, 50);
+}
+
+// =====================================================================
+// TOOL SELECTION
+// =====================================================================
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll('.btn-group .btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tool-' + t).classList.add('active');
+  edgeStartState = null;
+  const hints = {
+    add: 'Click to add states. Drag to move them.',
+    edge: 'Click a source state, then click a target state to add a transition.',
+    delete: 'Click a state or edge to delete it.'
+  };
+  document.getElementById('canvas-hint').textContent = hints[t] || '';
+}
+
+// =====================================================================
+// GRAPH DRAWING
+// =====================================================================
+function drawGraph(canvasEl, ctxEl, highlight) {
+  const c = canvasEl || canvas;
+  const cx = ctxEl || ctx;
+  cx.clearRect(0, 0, c.width, c.height);
+
+  // Draw edges
+  for (const e of edges) {
+    const from = states.find(s => s.id === e.from);
+    const to = states.find(s => s.id === e.to);
+    if (!from || !to) continue;
+    const isHovered = hoveredEdge === e;
+    drawEdge(cx, from, to, e.prob, e.from === e.to, isHovered, highlight);
+  }
+
+  // Draw states
+  for (const s of states) {
+    const isSelected = selectedState === s.id;
+    const isHov = hoveredState === s.id;
+    const isEdgeStart = edgeStartState === s.id;
+    drawState(cx, s, isSelected, isHov, isEdgeStart, highlight);
+  }
+}
+
+function drawState(cx, s, selected, hovered, edgeStart, highlight) {
+  const r = STATE_RADIUS;
+  const col = COLORS[s.id % COLORS.length];
+
+  // Glow
+  if (selected || edgeStart) {
+    cx.beginPath();
+    cx.arc(s.x, s.y, r + 8, 0, Math.PI * 2);
+    cx.fillStyle = col + '22';
+    cx.fill();
+  }
+
+  // Highlight for simulation walkers
+  if (highlight && highlight.includes(s.id)) {
+    cx.beginPath();
+    cx.arc(s.x, s.y, r + 6, 0, Math.PI * 2);
+    cx.fillStyle = '#fbbf2444';
+    cx.fill();
+    cx.strokeStyle = '#fbbf24';
+    cx.lineWidth = 3;
+    cx.stroke();
+  }
+
+  // Circle
+  cx.beginPath();
+  cx.arc(s.x, s.y, r, 0, Math.PI * 2);
+  cx.fillStyle = (selected || hovered) ? col + '33' : '#1a1a24';
+  cx.fill();
+  cx.strokeStyle = col;
+  cx.lineWidth = selected ? 3 : 2;
+  cx.stroke();
+
+  // Label
+  cx.fillStyle = '#e0e0e8';
+  cx.font = '600 14px "DM Sans", sans-serif';
+  cx.textAlign = 'center';
+  cx.textBaseline = 'middle';
+  cx.fillText(s.label, s.x, s.y);
+}
+
+function drawEdge(cx, from, to, prob, selfLoop, hovered, highlight) {
+  cx.save();
+  const col = hovered ? '#fbbf24' : 'rgba(224,224,232,0.5)';
+  cx.strokeStyle = col;
+  cx.lineWidth = hovered ? 2.5 : 1.8;
+  cx.fillStyle = col;
+
+  if (selfLoop) {
+    // Self loop: draw arc above
+    const r = STATE_RADIUS;
+    const loopR = 22;
+    cx.beginPath();
+    cx.arc(from.x, from.y - r - loopR + 4, loopR, 0.3 * Math.PI, 0.7 * Math.PI);
+    cx.stroke();
+    // Arrowhead
+    const ax = from.x + loopR * Math.cos(0.7 * Math.PI) + from.x - from.x;
+    const ay = from.y - r - loopR + 4 + loopR * Math.sin(0.7 * Math.PI);
+    drawArrowHead(cx, ax - 3, ay + 2, Math.PI * 0.9, col);
+    // Label
+    cx.font = '500 11px "JetBrains Mono", monospace';
+    cx.textAlign = 'center';
+    cx.fillStyle = hovered ? '#fbbf24' : 'rgba(224,224,232,0.8)';
+    cx.fillText(prob.toFixed(2), from.x, from.y - r - loopR * 2 + 4);
+    cx.restore();
+    return;
+  }
+
+  // Check if reverse edge exists for offset
+  const hasReverse = edges.some(e => e.from === to.id && e.to === from.id);
+
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  if (dist < 1) { cx.restore(); return; }
+  const nx = dx / dist, ny = dy / dist;
+
+  const r = STATE_RADIUS;
+  let sx = from.x + nx * r, sy = from.y + ny * r;
+  let ex = to.x - nx * r, ey = to.y - ny * r;
+
+  if (hasReverse) {
+    // Offset curve
+    const offset = 12;
+    const perpX = -ny * offset, perpY = nx * offset;
+    const midX = (from.x + to.x) / 2 + perpX;
+    const midY = (from.y + to.y) / 2 + perpY;
+
+    cx.beginPath();
+    cx.moveTo(sx + perpX * 0.3, sy + perpY * 0.3);
+    cx.quadraticCurveTo(midX, midY, ex + perpX * 0.3, ey + perpY * 0.3);
+    cx.stroke();
+
+    // Arrowhead at end
+    const t = 0.95;
+    const qx = (1 - t) * (1 - t) * (sx + perpX * 0.3) + 2 * (1 - t) * t * midX + t * t * (ex + perpX * 0.3);
+    const qy = (1 - t) * (1 - t) * (sy + perpY * 0.3) + 2 * (1 - t) * t * midY + t * t * (ey + perpY * 0.3);
+    const angle = Math.atan2(ey + perpY * 0.3 - qy, ex + perpX * 0.3 - qx);
+    drawArrowHead(cx, ex + perpX * 0.3, ey + perpY * 0.3, angle, col);
+
+    // Label
+    cx.font = '500 11px "JetBrains Mono", monospace';
+    cx.textAlign = 'center';
+    cx.fillStyle = hovered ? '#fbbf24' : 'rgba(224,224,232,0.8)';
+    cx.fillText(prob.toFixed(2), midX + perpX * 0.4, midY + perpY * 0.4);
+  } else {
+    // Straight line
+    cx.beginPath();
+    cx.moveTo(sx, sy);
+    cx.lineTo(ex, ey);
+    cx.stroke();
+
+    // Arrowhead
+    const angle = Math.atan2(dy, dx);
+    drawArrowHead(cx, ex, ey, angle, col);
+
+    // Label at midpoint
+    const mx = (sx + ex) / 2 - ny * 14;
+    const my = (sy + ey) / 2 + nx * 14;
+    cx.font = '500 11px "JetBrains Mono", monospace';
+    cx.textAlign = 'center';
+    cx.fillStyle = hovered ? '#fbbf24' : 'rgba(224,224,232,0.8)';
+    cx.fillText(prob.toFixed(2), mx, my);
+  }
+  cx.restore();
+}
+
+function drawArrowHead(cx, x, y, angle, col) {
+  const size = 10;
+  cx.save();
+  cx.translate(x, y);
+  cx.rotate(angle);
+  cx.beginPath();
+  cx.moveTo(0, 0);
+  cx.lineTo(-size, -size / 2.5);
+  cx.lineTo(-size, size / 2.5);
+  cx.closePath();
+  cx.fillStyle = col;
+  cx.fill();
+  cx.restore();
+}
+
+// =====================================================================
+// CANVAS INTERACTION
+// =====================================================================
+canvas.addEventListener('mousedown', onCanvasMouseDown);
+canvas.addEventListener('mousemove', onCanvasMouseMove);
+canvas.addEventListener('mouseup', onCanvasMouseUp);
+canvas.addEventListener('dblclick', onCanvasDblClick);
+
+function getCanvasPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+
+function stateAt(pos) {
+  for (let i = states.length - 1; i >= 0; i--) {
+    const s = states[i];
+    const dx = pos.x - s.x, dy = pos.y - s.y;
+    if (dx * dx + dy * dy <= STATE_RADIUS * STATE_RADIUS) return s;
+  }
+  return null;
+}
+
+function edgeAt(pos) {
+  for (const e of edges) {
+    const from = states.find(s => s.id === e.from);
+    const to = states.find(s => s.id === e.to);
+    if (!from || !to) continue;
+    if (e.from === e.to) {
+      // Self-loop hit test
+      const loopR = 22;
+      const cx2 = from.x, cy2 = from.y - STATE_RADIUS - loopR + 4;
+      const dx = pos.x - cx2, dy = pos.y - cy2;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (Math.abs(d - loopR) < 10) return e;
+      continue;
+    }
+    // Line distance
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len < 1) continue;
+    const t = Math.max(0, Math.min(1, ((pos.x - from.x) * dx + (pos.y - from.y) * dy) / (len * len)));
+    const projX = from.x + t * dx, projY = from.y + t * dy;
+    const dist = Math.sqrt((pos.x - projX) ** 2 + (pos.y - projY) ** 2);
+    if (dist < 12) return e;
+  }
+  return null;
+}
+
+function onCanvasMouseDown(e) {
+  const pos = getCanvasPos(e);
+  const s = stateAt(pos);
+
+  if (tool === 'add') {
+    if (s) {
+      dragState = s;
+      dragOffX = pos.x - s.x;
+      dragOffY = pos.y - s.y;
+      selectedState = s.id;
+    } else {
+      addState(pos.x, pos.y);
+    }
+  } else if (tool === 'edge') {
+    if (s) {
+      if (edgeStartState === null) {
+        edgeStartState = s.id;
+      } else {
+        addEdge(edgeStartState, s.id);
+        edgeStartState = null;
+      }
+    }
+  } else if (tool === 'delete') {
+    if (s) {
+      deleteState(s.id);
+    } else {
+      const edge = edgeAt(pos);
+      if (edge) deleteEdge(edge);
+    }
+  }
+
+  updateStateInfo();
+  drawGraph();
+}
+
+function onCanvasMouseMove(e) {
+  const pos = getCanvasPos(e);
+  if (dragState) {
+    dragState.x = pos.x - dragOffX;
+    dragState.y = pos.y - dragOffY;
+    drawGraph();
+    updateMatrix();
+    return;
+  }
+  hoveredState = null;
+  hoveredEdge = null;
+  const s = stateAt(pos);
+  if (s) hoveredState = s.id;
+  else {
+    const edge = edgeAt(pos);
+    if (edge) hoveredEdge = edge;
+  }
+  canvas.style.cursor = (s || hoveredEdge) ? 'pointer' : (tool === 'add' ? 'crosshair' : 'default');
+  drawGraph();
+}
+
+function onCanvasMouseUp() {
+  dragState = null;
+}
+
+function onCanvasDblClick(e) {
+  const pos = getCanvasPos(e);
+  const edge = edgeAt(pos);
+  if (edge) {
+    openProbModal(edge);
+    return;
+  }
+  const s = stateAt(pos);
+  if (s) {
+    const newLabel = prompt('Rename state:', s.label);
+    if (newLabel !== null && newLabel.trim()) {
+      s.label = newLabel.trim();
+      drawGraph();
+      updateMatrix();
+    }
+  }
+}
+
+// =====================================================================
+// GRAPH MANIPULATION
+// =====================================================================
+function addState(x, y) {
+  const id = nextId++;
+  const label = 'S' + id;
+  states.push({ id, x, y, label });
+  selectedState = id;
+  updateMatrix();
+  validate();
+}
+
+function addEdge(fromId, toId) {
+  const existing = edges.find(e => e.from === fromId && e.to === toId);
+  if (existing) {
+    openProbModal(existing);
+    return;
+  }
+  const e = { from: fromId, to: toId, prob: 0 };
+  edges.push(e);
+  openProbModal(e);
+  updateMatrix();
+  validate();
+}
+
+function deleteState(id) {
+  states = states.filter(s => s.id !== id);
+  edges = edges.filter(e => e.from !== id && e.to !== id);
+  if (selectedState === id) selectedState = null;
+  updateMatrix();
+  validate();
+  drawGraph();
+}
+
+function deleteEdge(edge) {
+  edges = edges.filter(e => e !== edge);
+  updateMatrix();
+  validate();
+  drawGraph();
+}
+
+function clearAll() {
+  states = [];
+  edges = [];
+  nextId = 0;
+  selectedState = null;
+  edgeStartState = null;
+  simReset();
+  updateMatrix();
+  validate();
+  drawGraph();
+}
+
+function autoLayout() {
+  if (states.length === 0) return;
+  const c = canvas;
+  const cx2 = c.width / 2, cy2 = c.height / 2;
+  const radius = Math.min(cx2, cy2) * 0.6;
+  states.forEach((s, i) => {
+    const angle = (2 * Math.PI * i) / states.length - Math.PI / 2;
+    s.x = cx2 + radius * Math.cos(angle);
+    s.y = cy2 + radius * Math.sin(angle);
+  });
+  drawGraph();
+}
+
+// =====================================================================
+// PROBABILITY MODAL
+// =====================================================================
+function openProbModal(edge) {
+  modalEdge = edge;
+  const from = states.find(s => s.id === edge.from);
+  const to = states.find(s => s.id === edge.to);
+  document.getElementById('modal-edge-label').textContent = `${from ? from.label : '?'} \u2192 ${to ? to.label : '?'}`;
+  document.getElementById('prob-input').value = edge.prob;
+  document.getElementById('prob-modal').classList.add('active');
+  setTimeout(() => document.getElementById('prob-input').focus(), 100);
+}
+
+function closeModal() {
+  document.getElementById('prob-modal').classList.remove('active');
+  modalEdge = null;
+}
+
+function confirmProb() {
+  if (!modalEdge) return;
+  const val = parseFloat(document.getElementById('prob-input').value);
+  if (isNaN(val) || val < 0 || val > 1) {
+    document.getElementById('prob-input').style.borderColor = 'var(--rose)';
+    return;
+  }
+  modalEdge.prob = val;
+  closeModal();
+  updateMatrix();
+  validate();
+  drawGraph();
+}
+
+document.getElementById('prob-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') confirmProb();
+  if (e.key === 'Escape') closeModal();
+});
+
+// =====================================================================
+// TRANSITION MATRIX
+// =====================================================================
+function getTransitionMatrix() {
+  const n = states.length;
+  if (n === 0) return [];
+  const P = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (const e of edges) {
+    const i = states.findIndex(s => s.id === e.from);
+    const j = states.findIndex(s => s.id === e.to);
+    if (i >= 0 && j >= 0) P[i][j] = e.prob;
+  }
+  return P;
+}
+
+function setTransitionMatrix(P) {
+  const n = states.length;
+  edges = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (P[i][j] > 0) {
+        edges.push({ from: states[i].id, to: states[j].id, prob: P[i][j] });
+      }
+    }
+  }
+}
+
+function updateMatrix() {
+  const n = states.length;
+  const P = getTransitionMatrix();
+  const container = document.getElementById('matrix-edit-container');
+  if (n === 0) {
+    container.innerHTML = '<span style="color:var(--muted);font-size:0.82rem;">Add states to see matrix</span>';
+    document.getElementById('row-sums').innerHTML = '';
+    return;
+  }
+  let html = '<div class="matrix-grid" style="grid-template-columns:repeat(' + n + ',58px)">';
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const val = P[i][j];
+      const cls = val > 0 ? 'valid' : '';
+      html += `<input type="number" step="0.01" min="0" max="1" value="${val.toFixed(2)}" class="${cls}" data-i="${i}" data-j="${j}" onchange="onMatrixEdit(this)">`;
+    }
+  }
+  html += '</div>';
+  container.innerHTML = html;
+
+  // Row sums
+  let sumHtml = '';
+  for (let i = 0; i < n; i++) {
+    const sum = P[i].reduce((a, b) => a + b, 0);
+    const ok = Math.abs(sum - 1) < 0.001;
+    sumHtml += `<div class="row-sum ${ok ? 'ok' : 'bad'}">${states[i].label}: &Sigma; = ${sum.toFixed(3)} ${ok ? '\u2713' : '\u2717'}</div>`;
+  }
+  document.getElementById('row-sums').innerHTML = sumHtml;
+}
+
+function onMatrixEdit(inp) {
+  const i = parseInt(inp.dataset.i);
+  const j = parseInt(inp.dataset.j);
+  const val = parseFloat(inp.value) || 0;
+  // Update or create edge
+  let edge = edges.find(e => e.from === states[i].id && e.to === states[j].id);
+  if (val > 0) {
+    if (edge) {
+      edge.prob = val;
+    } else {
+      edges.push({ from: states[i].id, to: states[j].id, prob: val });
+    }
+  } else if (edge) {
+    edges = edges.filter(e => e !== edge);
+  }
+  validate();
+  drawGraph();
+  updateMatrix();
+}
+
+// =====================================================================
+// VALIDATION
+// =====================================================================
+function validate() {
+  const n = states.length;
+  const P = getTransitionMatrix();
+  const el = document.getElementById('validation-info');
+  if (n === 0) { el.innerHTML = ''; return; }
+  let html = '';
+  let allValid = true;
+  for (let i = 0; i < n; i++) {
+    const sum = P[i].reduce((a, b) => a + b, 0);
+    if (Math.abs(sum - 1) > 0.001) {
+      html += `<div style="color:var(--rose);font-size:0.82rem;">Row ${states[i].label}: sum = ${sum.toFixed(3)} (should be 1)</div>`;
+      allValid = false;
+    }
+  }
+  if (allValid && n > 0) {
+    html = '<div style="color:var(--accent3);font-size:0.82rem;">All rows sum to 1. Valid stochastic matrix.</div>';
+  }
+  el.innerHTML = html;
+}
+
+function updateStateInfo() {
+  const el = document.getElementById('state-info');
+  if (selectedState === null) {
+    el.innerHTML = '<span style="color:var(--muted);font-size:0.85rem;">Click a state to see details</span>';
+    return;
+  }
+  const s = states.find(st => st.id === selectedState);
+  if (!s) return;
+  const outEdges = edges.filter(e => e.from === s.id);
+  const inEdges = edges.filter(e => e.to === s.id);
+  let html = `<div style="font-weight:600;margin-bottom:6px;">${s.label}</div>`;
+  html += `<div class="stat-item"><span class="stat-label">Out-edges</span><span class="stat-value">${outEdges.length}</span></div>`;
+  html += `<div class="stat-item"><span class="stat-label">In-edges</span><span class="stat-value">${inEdges.length}</span></div>`;
+  const sum = outEdges.reduce((a, e) => a + e.prob, 0);
+  html += `<div class="stat-item"><span class="stat-label">Out-prob sum</span><span class="stat-value">${sum.toFixed(3)}</span></div>`;
+  el.innerHTML = html;
+}
+
+// =====================================================================
+// PRESETS
+// =====================================================================
+function loadPreset(name) {
+  clearAll();
+  const c = canvas;
+  const cx2 = c.width / 2, cy2 = c.height / 2;
+  const r = Math.min(cx2, cy2) * 0.55;
+
+  const presets = {
+    weather: {
+      labels: ['Sunny', 'Cloudy', 'Rainy'],
+      P: [
+        [0.7, 0.2, 0.1],
+        [0.3, 0.4, 0.3],
+        [0.2, 0.3, 0.5]
+      ]
+    },
+    gambler: {
+      labels: ['$0', '$1', '$2', '$3', '$4'],
+      P: [
+        [1, 0, 0, 0, 0],
+        [0.4, 0, 0.6, 0, 0],
+        [0, 0.4, 0, 0.6, 0],
+        [0, 0, 0.4, 0, 0.6],
+        [0, 0, 0, 0, 1]
+      ]
+    },
+    pagerank: {
+      labels: ['A', 'B', 'C', 'D'],
+      P: [
+        [0, 0.5, 0.5, 0],
+        [0, 0, 1, 0],
+        [0.33, 0.33, 0, 0.34],
+        [0, 0, 1, 0]
+      ]
+    },
+    randomwalk: {
+      labels: ['1', '2', '3', '4', '5'],
+      P: [
+        [0, 0.5, 0, 0, 0.5],
+        [0.5, 0, 0.5, 0, 0],
+        [0, 0.5, 0, 0.5, 0],
+        [0, 0, 0.5, 0, 0.5],
+        [0.5, 0, 0, 0.5, 0]
+      ]
+    },
+    ehrenfest: {
+      labels: ['0', '1', '2', '3', '4'],
+      P: [
+        [0, 1, 0, 0, 0],
+        [0.25, 0, 0.75, 0, 0],
+        [0, 0.5, 0, 0.5, 0],
+        [0, 0, 0.75, 0, 0.25],
+        [0, 0, 0, 1, 0]
+      ]
+    }
+  };
+
+  const preset = presets[name];
+  if (!preset) return;
+
+  const n = preset.labels.length;
+  for (let i = 0; i < n; i++) {
+    const angle = (2 * Math.PI * i) / n - Math.PI / 2;
+    const x = cx2 + r * Math.cos(angle);
+    const y = cy2 + r * Math.sin(angle);
+    states.push({ id: nextId++, x, y, label: preset.labels[i] });
+  }
+
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      if (preset.P[i][j] > 0) {
+        edges.push({ from: states[i].id, to: states[j].id, prob: preset.P[i][j] });
+      }
+    }
+  }
+
+  updateMatrix();
+  validate();
+  drawGraph();
+  simReset();
+}
+
+// =====================================================================
+// SIMULATION
+// =====================================================================
+function simStart() {
+  if (states.length === 0) return;
+  if (!isValidChain()) return;
+  simRunning = true;
+  const speed = parseInt(document.getElementById('sim-speed').value);
+  const delay = Math.max(20, 600 - speed * 12);
+  if (simInterval) clearInterval(simInterval);
+  if (simWalkers.length === 0) initWalkers();
+  simInterval = setInterval(simStep, delay);
+}
+
+function simPause() {
+  simRunning = false;
+  if (simInterval) { clearInterval(simInterval); simInterval = null; }
+}
+
+function simReset() {
+  simPause();
+  simWalkers = [];
+  simStepCount = 0;
+  visitCounts = {};
+  totalVisits = 0;
+  document.getElementById('stat-steps').textContent = '0';
+  document.getElementById('stat-current').textContent = '-';
+  document.getElementById('visit-histogram').innerHTML = '';
+  drawSimGraph();
+}
+
+function initWalkers() {
+  const numWalkers = parseInt(document.getElementById('sim-walkers').value);
+  simWalkers = [];
+  for (let i = 0; i < numWalkers; i++) {
+    const startState = states[Math.floor(Math.random() * states.length)];
+    simWalkers.push({ stateId: startState.id, trail: [startState.id] });
+  }
+  visitCounts = {};
+  totalVisits = 0;
+  states.forEach(s => visitCounts[s.id] = 0);
+}
+
+function simStep() {
+  if (states.length === 0 || !isValidChain()) return;
+  if (simWalkers.length === 0) initWalkers();
+
+  const P = getTransitionMatrix();
+  for (const walker of simWalkers) {
+    const i = states.findIndex(s => s.id === walker.stateId);
+    if (i < 0) continue;
+    // Choose next state
+    const row = P[i];
+    const r = Math.random();
+    let cum = 0;
+    let nextIdx = i;
+    for (let j = 0; j < row.length; j++) {
+      cum += row[j];
+      if (r < cum) { nextIdx = j; break; }
+    }
+    walker.stateId = states[nextIdx].id;
+    walker.trail.push(states[nextIdx].id);
+    if (walker.trail.length > 50) walker.trail.shift();
+    visitCounts[states[nextIdx].id] = (visitCounts[states[nextIdx].id] || 0) + 1;
+    totalVisits++;
+  }
+
+  simStepCount++;
+  document.getElementById('stat-steps').textContent = simStepCount;
+  const currentLabels = simWalkers.map(w => {
+    const s = states.find(st => st.id === w.stateId);
+    return s ? s.label : '?';
+  });
+  document.getElementById('stat-current').textContent = currentLabels.join(', ');
+
+  drawSimGraph();
+  updateVisitHistogram();
+}
+
+function drawSimGraph() {
+  const c = simCanvas;
+  const cx2 = simCtx;
+  if (!c || !cx2) return;
+  const highlightStates = simWalkers.map(w => w.stateId);
+  drawGraph(c, cx2, highlightStates);
+
+  // Draw walker tokens
+  for (let wi = 0; wi < simWalkers.length; wi++) {
+    const w = simWalkers[wi];
+    const s = states.find(st => st.id === w.stateId);
+    if (!s) continue;
+    const offset = wi * 6 - (simWalkers.length - 1) * 3;
+    cx2.beginPath();
+    cx2.arc(s.x + offset, s.y - STATE_RADIUS - 10, 6, 0, Math.PI * 2);
+    cx2.fillStyle = COLORS[wi % COLORS.length];
+    cx2.fill();
+    cx2.strokeStyle = '#fff';
+    cx2.lineWidth = 1.5;
+    cx2.stroke();
+  }
+}
+
+function updateVisitHistogram() {
+  const el = document.getElementById('visit-histogram');
+  if (totalVisits === 0) { el.innerHTML = ''; return; }
+  const pi = computeStationaryDist();
+  let html = '';
+  for (let i = 0; i < states.length; i++) {
+    const s = states[i];
+    const empirical = (visitCounts[s.id] || 0) / totalVisits;
+    const theoretical = pi ? pi[i] : 0;
+    const maxW = Math.max(empirical, theoretical, 0.01);
+    html += `<div class="hist-bar-row">
+      <span class="hist-label">${s.label}</span>
+      <div class="hist-bar-bg">
+        <div class="hist-bar empirical" style="width:${(empirical / maxW) * 100 * 0.9}%"></div>
+        ${pi ? `<div class="hist-bar theoretical" style="width:${(theoretical / maxW) * 100 * 0.9}%"></div>` : ''}
+      </div>
+      <span class="hist-value">${(empirical * 100).toFixed(1)}%</span>
+    </div>`;
+  }
+  el.innerHTML = html;
+}
+
+document.getElementById('sim-speed').addEventListener('input', function () {
+  document.getElementById('sim-speed-val').textContent = this.value;
+  if (simRunning) { simPause(); simStart(); }
+});
+document.getElementById('sim-walkers').addEventListener('input', function () {
+  document.getElementById('sim-walkers-val').textContent = this.value;
+});
+
+function isValidChain() {
+  const P = getTransitionMatrix();
+  for (let i = 0; i < P.length; i++) {
+    const sum = P[i].reduce((a, b) => a + b, 0);
+    if (Math.abs(sum - 1) > 0.01) return false;
+  }
+  return P.length > 0;
+}
+
+// =====================================================================
+// LINEAR ALGEBRA
+// =====================================================================
+function matMul(A, B) {
+  const n = A.length;
+  const C = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++)
+      for (let k = 0; k < n; k++)
+        C[i][j] += A[i][k] * B[k][j];
+  return C;
+}
+
+function matPow(M, p) {
+  const n = M.length;
+  if (p === 0) return eye(n);
+  if (p === 1) return M.map(r => r.slice());
+  let result = eye(n);
+  let base = M.map(r => r.slice());
+  while (p > 0) {
+    if (p % 2 === 1) result = matMul(result, base);
+    base = matMul(base, base);
+    p = Math.floor(p / 2);
+  }
+  return result;
+}
+
+function eye(n) {
+  const I = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++) I[i][i] = 1;
+  return I;
+}
+
+function transpose(M) {
+  const n = M.length;
+  const T = Array.from({ length: n }, () => new Array(n).fill(0));
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++)
+      T[j][i] = M[i][j];
+  return T;
+}
+
+// =====================================================================
+// STATIONARY DISTRIBUTION (left eigenvector of P with eigenvalue 1)
+// =====================================================================
+function computeStationaryDist() {
+  const P = getTransitionMatrix();
+  const n = P.length;
+  if (n === 0 || !isValidChain()) return null;
+
+  // Solve pi * P = pi, i.e. P^T * pi = pi
+  // Equivalent: (P^T - I) * pi = 0, plus sum(pi) = 1
+  // Use power iteration on P^T
+  const PT = transpose(P);
+  let pi = new Array(n).fill(1 / n);
+
+  for (let iter = 0; iter < 1000; iter++) {
+    let newPi = new Array(n).fill(0);
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++)
+        newPi[i] += PT[i][j] * pi[j];
+    // Normalize
+    const sum = newPi.reduce((a, b) => a + b, 0);
+    if (Math.abs(sum) < 1e-15) return null;
+    for (let i = 0; i < n; i++) newPi[i] /= sum;
+    // Check convergence
+    let maxDiff = 0;
+    for (let i = 0; i < n; i++) maxDiff = Math.max(maxDiff, Math.abs(newPi[i] - pi[i]));
+    pi = newPi;
+    if (maxDiff < 1e-12) break;
+  }
+
+  // Check all non-negative
+  if (pi.some(v => v < -0.001)) return null;
+  return pi.map(v => Math.max(0, v));
+}
+
+// =====================================================================
+// EIGENVALUES (QR algorithm)
+// =====================================================================
+function computeEigenvalues(M) {
+  const n = M.length;
+  if (n === 0) return [];
+  if (n === 1) return [M[0][0]];
+  if (n === 2) {
+    const a = M[0][0], b = M[0][1], c = M[1][0], d = M[1][1];
+    const tr = a + d;
+    const det = a * d - b * c;
+    const disc = tr * tr - 4 * det;
+    if (disc >= 0) return [(tr + Math.sqrt(disc)) / 2, (tr - Math.sqrt(disc)) / 2];
+    return [tr / 2]; // Return real parts for display
+  }
+
+  // QR iteration
+  let A = M.map(r => r.slice());
+  // Hessenberg reduction
+  for (let k = 0; k < n - 2; k++) {
+    let x = [];
+    for (let i = k + 1; i < n; i++) x.push(A[i][k]);
+    const alpha = -Math.sign(x[0] || 1) * Math.sqrt(x.reduce((a, v) => a + v * v, 0));
+    if (Math.abs(alpha) < 1e-30) continue;
+    let v = x.slice();
+    v[0] -= alpha;
+    const vn = Math.sqrt(v.reduce((a, val) => a + val * val, 0));
+    if (vn < 1e-30) continue;
+    for (let i = 0; i < v.length; i++) v[i] /= vn;
+    for (let j = 0; j < n; j++) {
+      let dot = 0;
+      for (let i = 0; i < v.length; i++) dot += v[i] * A[k + 1 + i][j];
+      for (let i = 0; i < v.length; i++) A[k + 1 + i][j] -= 2 * dot * v[i];
+    }
+    for (let i = 0; i < n; i++) {
+      let dot = 0;
+      for (let j = 0; j < v.length; j++) dot += A[i][k + 1 + j] * v[j];
+      for (let j = 0; j < v.length; j++) A[i][k + 1 + j] -= 2 * dot * v[j];
+    }
+  }
+
+  // QR iterations with shifts
+  let eigs = [];
+  let m = n;
+  for (let iter = 0; iter < 500 && m > 0; iter++) {
+    if (m === 1) { eigs.push(A[0][0]); m = 0; break; }
+    // Check convergence
+    if (Math.abs(A[m - 1][m - 2]) < 1e-10 * (Math.abs(A[m - 1][m - 1]) + Math.abs(A[m - 2][m - 2]) + 1e-30)) {
+      eigs.push(A[m - 1][m - 1]);
+      m--;
+      iter--;
+      continue;
+    }
+    // Wilkinson shift
+    const shift = A[m - 1][m - 1];
+    for (let i = 0; i < m; i++) A[i][i] -= shift;
+    // QR decomposition via Givens
+    let Q = eye(m);
+    for (let j = 0; j < m - 1; j++) {
+      const a2 = A[j][j], b2 = A[j + 1][j];
+      const r2 = Math.sqrt(a2 * a2 + b2 * b2);
+      if (r2 < 1e-30) continue;
+      const cs = a2 / r2, sn = b2 / r2;
+      for (let k = 0; k < m; k++) {
+        const t1 = A[j][k], t2 = A[j + 1][k];
+        A[j][k] = cs * t1 + sn * t2;
+        A[j + 1][k] = -sn * t1 + cs * t2;
+      }
+      for (let k = 0; k < m; k++) {
+        const t1 = Q[k][j], t2 = Q[k][j + 1];
+        Q[k][j] = cs * t1 + sn * t2;
+        Q[k][j + 1] = -sn * t1 + cs * t2;
+      }
+    }
+    // A = R * Q
+    let RQ = Array.from({ length: m }, () => new Array(m).fill(0));
+    for (let i = 0; i < m; i++)
+      for (let j = 0; j < m; j++)
+        for (let k = 0; k < m; k++)
+          RQ[i][j] += A[i][k] * Q[k][j];
+    for (let i = 0; i < m; i++) {
+      for (let j = 0; j < m; j++) A[i][j] = RQ[i][j];
+      A[i][i] += shift;
+    }
+  }
+  for (let i = 0; i < m; i++) eigs.push(A[i][i]);
+  eigs.sort((a, b) => Math.abs(b) - Math.abs(a));
+  return eigs;
+}
+
+// =====================================================================
+// CLASSIFICATION
+// =====================================================================
+function findCommunicatingClasses() {
+  const n = states.length;
+  if (n === 0) return [];
+  const P = getTransitionMatrix();
+
+  // Build reachability using BFS
+  function reachable(start) {
+    const visited = new Set([start]);
+    const queue = [start];
+    while (queue.length > 0) {
+      const u = queue.shift();
+      for (let v = 0; v < n; v++) {
+        if (P[u][v] > 0 && !visited.has(v)) {
+          visited.add(v);
+          queue.push(v);
+        }
+      }
+    }
+    return visited;
+  }
+
+  // Two states communicate if i->j and j->i
+  const classes = [];
+  const assigned = new Set();
+  for (let i = 0; i < n; i++) {
+    if (assigned.has(i)) continue;
+    const reachFromI = reachable(i);
+    const cls = [i];
+    assigned.add(i);
+    for (let j = i + 1; j < n; j++) {
+      if (assigned.has(j)) continue;
+      if (reachFromI.has(j)) {
+        const reachFromJ = reachable(j);
+        if (reachFromJ.has(i)) {
+          cls.push(j);
+          assigned.add(j);
+        }
+      }
+    }
+    classes.push(cls);
+  }
+  return classes;
+}
+
+function classifyStates() {
+  const n = states.length;
+  if (n === 0) return {};
+  const P = getTransitionMatrix();
+  const classes = findCommunicatingClasses();
+  const result = {};
+
+  for (const cls of classes) {
+    // Check if absorbing (single state, self-loop = 1)
+    if (cls.length === 1 && Math.abs(P[cls[0]][cls[0]] - 1) < 0.001) {
+      for (const s of cls) result[s] = 'absorbing';
+      continue;
+    }
+    // Check if recurrent: no transitions leaving the class
+    let isRecurrent = true;
+    for (const i of cls) {
+      for (let j = 0; j < n; j++) {
+        if (P[i][j] > 0 && !cls.includes(j)) {
+          isRecurrent = false;
+          break;
+        }
+      }
+      if (!isRecurrent) break;
+    }
+    for (const s of cls) result[s] = isRecurrent ? 'recurrent' : 'transient';
+  }
+  return result;
+}
+
+function checkIrreducibility() {
+  const classes = findCommunicatingClasses();
+  return classes.length === 1 && states.length > 0;
+}
+
+function computePeriod(stateIdx) {
+  const n = states.length;
+  const P = getTransitionMatrix();
+  if (n === 0) return 0;
+  // Find GCD of return times via BFS levels
+  const distances = [];
+  const visited = {};
+  const queue = [[stateIdx, 0]];
+  visited[stateIdx] = 0;
+  let maxD = n * n;
+  let count = 0;
+  while (queue.length > 0 && count < maxD) {
+    const [u, d] = queue.shift();
+    count++;
+    for (let v = 0; v < n; v++) {
+      if (P[u][v] > 0) {
+        if (v === stateIdx && d + 1 > 0) {
+          distances.push(d + 1);
+        }
+        if (!(v in visited) || visited[v] > d + 1) {
+          if (d + 1 < n * 2) {
+            visited[v] = d + 1;
+            queue.push([v, d + 1]);
+          }
+        }
+      }
+    }
+  }
+  if (distances.length === 0) return 0;
+  let g = distances[0];
+  for (let i = 1; i < distances.length; i++) g = gcd(g, distances[i]);
+  return g;
+}
+
+function gcd(a, b) {
+  while (b) { [a, b] = [b, a % b]; }
+  return a;
+}
+
+function checkAperiodicity() {
+  if (states.length === 0) return false;
+  for (let i = 0; i < states.length; i++) {
+    const p = computePeriod(i);
+    if (p !== 1) return false;
+  }
+  return true;
+}
+
+function computeAbsorptionProbs() {
+  const n = states.length;
+  if (n === 0) return null;
+  const P = getTransitionMatrix();
+  const classification = classifyStates();
+
+  const absorbingStates = [];
+  const transientStates = [];
+  for (let i = 0; i < n; i++) {
+    if (classification[i] === 'absorbing') absorbingStates.push(i);
+    else if (classification[i] === 'transient') transientStates.push(i);
+  }
+
+  if (absorbingStates.length === 0 || transientStates.length === 0) return null;
+
+  // Q = sub-matrix of transient states
+  const t = transientStates.length;
+  const a = absorbingStates.length;
+  const Q = Array.from({ length: t }, () => new Array(t).fill(0));
+  const R = Array.from({ length: t }, () => new Array(a).fill(0));
+
+  for (let i = 0; i < t; i++) {
+    for (let j = 0; j < t; j++) {
+      Q[i][j] = P[transientStates[i]][transientStates[j]];
+    }
+    for (let j = 0; j < a; j++) {
+      R[i][j] = P[transientStates[i]][absorbingStates[j]];
+    }
+  }
+
+  // N = (I - Q)^{-1}, B = N * R
+  const IQ = Array.from({ length: t }, (_, i) => {
+    const row = new Array(t).fill(0);
+    for (let j = 0; j < t; j++) row[j] = (i === j ? 1 : 0) - Q[i][j];
+    return row;
+  });
+
+  const N = invertMatrix(IQ);
+  if (!N) return null;
+
+  // B = N * R
+  const B = Array.from({ length: t }, () => new Array(a).fill(0));
+  for (let i = 0; i < t; i++)
+    for (let j = 0; j < a; j++)
+      for (let k = 0; k < t; k++)
+        B[i][j] += N[i][k] * R[k][j];
+
+  // Expected number of steps to absorption = N * 1
+  const expectedSteps = new Array(t).fill(0);
+  for (let i = 0; i < t; i++)
+    for (let j = 0; j < t; j++)
+      expectedSteps[i] += N[i][j];
+
+  return { transientStates, absorbingStates, B, expectedSteps };
+}
+
+function invertMatrix(M) {
+  const n = M.length;
+  const aug = M.map((r, i) => {
+    const row = r.slice();
+    for (let j = 0; j < n; j++) row.push(i === j ? 1 : 0);
+    return row;
+  });
+
+  for (let col = 0; col < n; col++) {
+    let maxRow = col, maxVal = Math.abs(aug[col][col]);
+    for (let row = col + 1; row < n; row++) {
+      if (Math.abs(aug[row][col]) > maxVal) { maxVal = Math.abs(aug[row][col]); maxRow = row; }
+    }
+    [aug[col], aug[maxRow]] = [aug[maxRow], aug[col]];
+    if (Math.abs(aug[col][col]) < 1e-12) return null;
+    const pivot = aug[col][col];
+    for (let j = 0; j < 2 * n; j++) aug[col][j] /= pivot;
+    for (let row = 0; row < n; row++) {
+      if (row === col) continue;
+      const f = aug[row][col];
+      for (let j = 0; j < 2 * n; j++) aug[row][j] -= f * aug[col][j];
+    }
+  }
+
+  return aug.map(r => r.slice(n));
+}
+
+function computeExpectedHittingTimes() {
+  const n = states.length;
+  if (n === 0) return null;
+  const P = getTransitionMatrix();
+  if (!isValidChain()) return null;
+
+  // For each target state j, solve (I - P_j) * h = 1
+  // where P_j is P with row/col j removed, h[j] = 0
+  const results = [];
+  for (let target = 0; target < n; target++) {
+    const others = [];
+    for (let i = 0; i < n; i++) if (i !== target) others.push(i);
+    const m = others.length;
+    if (m === 0) { results.push(new Array(n).fill(0)); continue; }
+
+    const A = Array.from({ length: m }, (_, ii) => {
+      const row = new Array(m).fill(0);
+      for (let jj = 0; jj < m; jj++) {
+        row[jj] = (ii === jj ? 1 : 0) - P[others[ii]][others[jj]];
+      }
+      return row;
+    });
+    const b = new Array(m).fill(1);
+
+    const h = solveLinear(A, b);
+    const full = new Array(n).fill(0);
+    if (h) {
+      for (let ii = 0; ii < m; ii++) full[others[ii]] = Math.max(0, h[ii]);
+    }
+    results.push(full);
+  }
+  return results;
+}
+
+function solveLinear(A, b) {
+  const n = A.length;
+  const aug = A.map((r, i) => [...r, b[i]]);
+  for (let col = 0; col < n; col++) {
+    let maxRow = col, maxVal = Math.abs(aug[col][col]);
+    for (let row = col + 1; row < n; row++) {
+      if (Math.abs(aug[row][col]) > maxVal) { maxVal = Math.abs(aug[row][col]); maxRow = row; }
+    }
+    [aug[col], aug[maxRow]] = [aug[maxRow], aug[col]];
+    if (Math.abs(aug[col][col]) < 1e-12) return null;
+    for (let row = col + 1; row < n; row++) {
+      const f = aug[row][col] / aug[col][col];
+      for (let k = col; k <= n; k++) aug[row][k] -= f * aug[col][k];
+    }
+  }
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = aug[i][n];
+    for (let j = i + 1; j < n; j++) s -= aug[i][j] * x[j];
+    x[i] = s / aug[i][i];
+  }
+  return x;
+}
+
+// =====================================================================
+// TAB UPDATE FUNCTIONS
+// =====================================================================
+function updateStationaryTab() {
+  const n = states.length;
+  const pi = computeStationaryDist();
+
+  // Display pi
+  const piEl = document.getElementById('pi-display');
+  if (!pi || n === 0) {
+    piEl.innerHTML = '<span style="color:var(--muted);font-size:0.85rem;">Add states and valid transitions to compute</span>';
+  } else {
+    let html = '<div style="margin-bottom:10px;">';
+    html += '<span style="font-family:JetBrains Mono,monospace;font-size:0.9rem;">&pi; = [';
+    html += pi.map(v => v.toFixed(4)).join(', ');
+    html += ']</span></div>';
+    for (let i = 0; i < n; i++) {
+      html += `<div class="stat-item"><span class="stat-label">&pi;(${states[i].label})</span><span class="stat-value">${pi[i].toFixed(4)}</span></div>`;
+    }
+    piEl.innerHTML = html;
+  }
+
+  // Compare histogram
+  const compareEl = document.getElementById('compare-histogram');
+  if (pi && totalVisits > 0) {
+    let html = '';
+    for (let i = 0; i < n; i++) {
+      const s = states[i];
+      const empirical = (visitCounts[s.id] || 0) / totalVisits;
+      const theoretical = pi[i];
+      html += `<div class="hist-bar-row">
+        <span class="hist-label">${s.label}</span>
+        <div class="hist-bar-bg">
+          <div class="hist-bar empirical" style="width:${empirical * 100 * 0.9}%"></div>
+          <div class="hist-bar theoretical" style="width:${theoretical * 100 * 0.9}%"></div>
+        </div>
+        <span class="hist-value" style="font-size:0.68rem;">${(empirical * 100).toFixed(1)}/${(theoretical * 100).toFixed(1)}</span>
+      </div>`;
+    }
+    compareEl.innerHTML = html;
+  } else {
+    compareEl.innerHTML = '<span style="color:var(--muted);font-size:0.82rem;">Run simulation first to compare</span>';
+  }
+
+  // P^n convergence
+  updatePnDisplay();
+
+  // Convergence info
+  const convEl = document.getElementById('convergence-info');
+  if (pi && n > 0 && isValidChain()) {
+    const Pn = matPow(getTransitionMatrix(), 50);
+    let maxDiff = 0;
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++)
+        maxDiff = Math.max(maxDiff, Math.abs(Pn[i][j] - pi[j]));
+    const converged = maxDiff < 0.01;
+    convEl.innerHTML = `<div style="font-size:0.85rem;">
+      <div class="stat-item"><span class="stat-label">Max |P<sup>50</sup><sub>ij</sub> - &pi;<sub>j</sub>|</span><span class="stat-value">${maxDiff.toFixed(6)}</span></div>
+      <div class="stat-item"><span class="stat-label">Status</span><span class="stat-value"><span class="badge ${converged ? 'badge-teal' : 'badge-amber'}">${converged ? 'Converged' : 'Not yet converged'}</span></span></div>
+    </div>`;
+  } else {
+    convEl.innerHTML = '';
+  }
+}
+
+function updatePnDisplay() {
+  const nSlider = document.getElementById('pn-slider');
+  const nVal = parseInt(nSlider.value);
+  document.getElementById('pn-val').textContent = nVal;
+
+  const n = states.length;
+  const el = document.getElementById('pn-display');
+  if (n === 0 || !isValidChain()) {
+    el.innerHTML = '<span style="color:var(--muted);">No valid chain</span>';
+    return;
+  }
+
+  const Pn = matPow(getTransitionMatrix(), nVal);
+  el.innerHTML = formatMatrixHTML(Pn);
+}
+
+document.getElementById('pn-slider').addEventListener('input', updatePnDisplay);
+
+function formatMatrixHTML(M) {
+  const n = M.length;
+  let html = '<table>';
+  // Header
+  html += '<tr><td></td>';
+  for (let j = 0; j < n; j++) html += `<td style="color:var(--muted);font-size:0.72rem;text-align:center;">${states[j].label}</td>`;
+  html += '</tr>';
+  for (let i = 0; i < n; i++) {
+    html += `<tr><td style="color:var(--muted);font-size:0.72rem;">${states[i].label}</td>`;
+    for (let j = 0; j < n; j++) {
+      const v = M[i][j];
+      let color = 'var(--text)';
+      if (v > 0.5) color = 'var(--teal)';
+      else if (v > 0.2) color = 'var(--amber)';
+      else if (v < 0.01) color = 'var(--muted)';
+      html += `<td style="color:${color}">${v.toFixed(4)}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</table>';
+  return html;
+}
+
+function updateClassificationTab() {
+  const n = states.length;
+  if (n === 0 || !isValidChain()) {
+    document.getElementById('state-class-display').innerHTML = '<span style="color:var(--muted);font-size:0.85rem;">Add a valid chain first</span>';
+    document.getElementById('chain-props').innerHTML = '';
+    document.getElementById('comm-classes').innerHTML = '';
+    document.getElementById('absorb-display').innerHTML = '';
+    document.getElementById('hitting-times').innerHTML = '';
+    return;
+  }
+
+  const classification = classifyStates();
+  const classes = findCommunicatingClasses();
+  const irreducible = checkIrreducibility();
+  const aperiodic = checkAperiodicity();
+  const ergodic = irreducible && aperiodic;
+
+  // State classification
+  let html = '<div style="display:flex;flex-wrap:wrap;gap:8px;">';
+  for (let i = 0; i < n; i++) {
+    const type = classification[i] || 'unknown';
+    const badgeClass = type === 'absorbing' ? 'badge-rose' : type === 'recurrent' ? 'badge-teal' : type === 'transient' ? 'badge-amber' : 'badge-muted';
+    html += `<div class="class-card"><div class="label">${states[i].label}</div><span class="badge ${badgeClass}">${type}</span>`;
+    const period = computePeriod(i);
+    html += `<div style="font-size:0.72rem;color:var(--muted);margin-top:4px;">period: ${period}</div>`;
+    html += '</div>';
+  }
+  html += '</div>';
+  document.getElementById('state-class-display').innerHTML = html;
+
+  // Chain properties
+  document.getElementById('chain-props').innerHTML = `
+    <div class="class-card"><div class="label">Irreducible</div><div class="value"><span class="badge ${irreducible ? 'badge-teal' : 'badge-rose'}">${irreducible ? 'Yes' : 'No'}</span></div></div>
+    <div class="class-card"><div class="label">Aperiodic</div><div class="value"><span class="badge ${aperiodic ? 'badge-teal' : 'badge-rose'}">${aperiodic ? 'Yes' : 'No'}</span></div></div>
+    <div class="class-card"><div class="label">Ergodic</div><div class="value"><span class="badge ${ergodic ? 'badge-teal' : 'badge-rose'}">${ergodic ? 'Yes' : 'No'}</span></div></div>
+    <div class="class-card"><div class="label">States</div><div class="value">${n}</div></div>
+  `;
+
+  // Communicating classes
+  let classHtml = '';
+  classes.forEach((cls, idx) => {
+    const labels = cls.map(i => states[i].label).join(', ');
+    const type = classification[cls[0]] || 'unknown';
+    classHtml += `<div style="margin:4px 0;font-size:0.85rem;">
+      <span class="badge badge-muted">C${idx + 1}</span>
+      <span style="font-family:JetBrains Mono,monospace;margin-left:6px;">{${labels}}</span>
+      <span class="badge ${type === 'recurrent' ? 'badge-teal' : type === 'absorbing' ? 'badge-rose' : 'badge-amber'}" style="margin-left:6px;">${type}</span>
+    </div>`;
+  });
+  document.getElementById('comm-classes').innerHTML = classHtml || '<span style="color:var(--muted);font-size:0.82rem;">N/A</span>';
+
+  // Absorption probabilities
+  const absorp = computeAbsorptionProbs();
+  if (absorp) {
+    let ahtml = '<table class="absorb-table"><tr><th>From \\ To</th>';
+    absorp.absorbingStates.forEach(j => { ahtml += `<th>${states[j].label}</th>`; });
+    ahtml += '<th>E[steps]</th></tr>';
+    absorp.transientStates.forEach((ti, ii) => {
+      ahtml += `<tr><td>${states[ti].label}</td>`;
+      absorp.absorbingStates.forEach((_, jj) => {
+        ahtml += `<td>${absorp.B[ii][jj].toFixed(4)}</td>`;
+      });
+      ahtml += `<td style="color:var(--amber);">${absorp.expectedSteps[ii].toFixed(2)}</td>`;
+      ahtml += '</tr>';
+    });
+    ahtml += '</table>';
+    document.getElementById('absorb-display').innerHTML = ahtml;
+  } else {
+    document.getElementById('absorb-display').innerHTML = '<span style="color:var(--muted);font-size:0.82rem;">No absorbing states (or not applicable)</span>';
+  }
+
+  // Expected hitting times
+  const hittingTimes = computeExpectedHittingTimes();
+  if (hittingTimes) {
+    let hhtml = '<table class="absorb-table"><tr><th>From \\ To</th>';
+    for (let j = 0; j < n; j++) hhtml += `<th>${states[j].label}</th>`;
+    hhtml += '</tr>';
+    for (let i = 0; i < n; i++) {
+      hhtml += `<tr><td>${states[i].label}</td>`;
+      for (let j = 0; j < n; j++) {
+        const val = hittingTimes[j][i];
+        const display = i === j ? '0' : (val > 9999 ? '\u221E' : val.toFixed(2));
+        hhtml += `<td>${display}</td>`;
+      }
+      hhtml += '</tr>';
+    }
+    hhtml += '</table>';
+    document.getElementById('hitting-times').innerHTML = hhtml;
+  } else {
+    document.getElementById('hitting-times').innerHTML = '<span style="color:var(--muted);font-size:0.82rem;">N/A</span>';
+  }
+}
+
+function updateMatrixTab() {
+  const n = states.length;
+  const P = getTransitionMatrix();
+
+  // Matrix P display
+  const gridEl = document.getElementById('matrix-view-grid');
+  if (n === 0) {
+    gridEl.innerHTML = '<span style="color:var(--muted);font-size:0.85rem;">No states defined</span>';
+    document.getElementById('eigenvalue-display').innerHTML = '';
+    document.getElementById('eigen-analysis').innerHTML = '';
+    document.getElementById('mat-pn-display').innerHTML = '';
+    return;
+  }
+  gridEl.innerHTML = '<div class="matrix-display">' + formatMatrixHTML(P) + '</div>';
+
+  // P^n
+  const nSlider2 = document.getElementById('mat-pn-slider');
+  const nVal2 = parseInt(nSlider2.value);
+  document.getElementById('mat-pn-val').textContent = nVal2;
+  if (isValidChain()) {
+    const Pn = matPow(P, nVal2);
+    document.getElementById('mat-pn-display').innerHTML = formatMatrixHTML(Pn);
+  }
+
+  // Eigenvalues
+  if (!isValidChain()) {
+    document.getElementById('eigenvalue-display').innerHTML = '<span style="color:var(--muted);font-size:0.85rem;">Need valid stochastic matrix</span>';
+    return;
+  }
+
+  const eigs = computeEigenvalues(P);
+  let eigHtml = '<div style="font-family:JetBrains Mono,monospace;font-size:0.88rem;">';
+  eigs.forEach((e, i) => {
+    const isOne = Math.abs(e - 1) < 0.001;
+    const isSecond = i === 1;
+    let cls = '';
+    if (isOne) cls = 'eig-highlight';
+    else if (isSecond) cls = 'eig-second';
+    eigHtml += `<div style="padding:6px 10px;margin:4px 0;background:var(--bg);border-radius:6px;" class="${cls}">
+      &lambda;<sub>${i + 1}</sub> = ${e.toFixed(6)}
+      ${isOne ? ' <span class="badge badge-teal">dominant</span>' : ''}
+      ${isSecond ? ' <span class="badge badge-amber">mixing rate</span>' : ''}
+    </div>`;
+  });
+  eigHtml += '</div>';
+  document.getElementById('eigenvalue-display').innerHTML = eigHtml;
+
+  // Eigenvalue analysis
+  const secondEig = eigs.length > 1 ? Math.abs(eigs[1]) : 0;
+  const mixingTime = secondEig < 1 ? Math.ceil(-1 / Math.log(secondEig + 1e-15)) : Infinity;
+  const spectralGap = 1 - secondEig;
+
+  let analysisHtml = `
+    <div class="stat-item"><span class="stat-label">Dominant eigenvalue</span><span class="stat-value eig-highlight">${eigs[0] ? eigs[0].toFixed(6) : 'N/A'}</span></div>
+    <div class="stat-item"><span class="stat-label">Second eigenvalue |&lambda;<sub>2</sub>|</span><span class="stat-value eig-second">${secondEig.toFixed(6)}</span></div>
+    <div class="stat-item"><span class="stat-label">Spectral gap</span><span class="stat-value">${spectralGap.toFixed(6)}</span></div>
+    <div class="stat-item"><span class="stat-label">Approx. mixing time</span><span class="stat-value">${isFinite(mixingTime) ? mixingTime : '\u221E'}</span></div>
+  `;
+  document.getElementById('eigen-analysis').innerHTML = analysisHtml;
+}
+
+document.getElementById('mat-pn-slider').addEventListener('input', function () {
+  document.getElementById('mat-pn-val').textContent = this.value;
+  updateMatrixTab();
+});
+
+// =====================================================================
+// INIT
+// =====================================================================
+function init() {
+  resizeAll();
+  loadPreset('weather');
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
