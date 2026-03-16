@@ -2,6 +2,10 @@
 
 An interactive single-file HTML application for building, simulating, and analysing discrete-time Markov chains.
 
+### [Launch App](https://brendanjameslynskey.github.io/Markov_Chain_Visualisation/)
+
+---
+
 ## Features
 
 ### State Diagram Editor
@@ -49,10 +53,6 @@ An interactive single-file HTML application for building, simulating, and analys
 - Eigenvalue computation (QR algorithm)
 - Highlights dominant eigenvalue (= 1) and second eigenvalue (mixing rate)
 - Spectral gap and approximate mixing time
-
-## Usage
-
-Open `index.html` in any modern web browser. No build step or server required.
 
 ### Controls
 
